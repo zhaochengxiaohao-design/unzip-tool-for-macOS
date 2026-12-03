@@ -8,11 +8,11 @@ A native SwiftUI compression and extraction utility for Apple Silicon Macs. It d
 
 ## Direct Download
 
-[**⬇ Download Universal Extractor v1.5.1 for macOS**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.1/Universal-Extractor-v1.5.1-macOS-arm64.zip)
+[**⬇ Download Universal Extractor v1.5.2 for macOS**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.2/Universal-Extractor-v1.5.2-macOS-arm64.zip)
 
 Apple Silicon · macOS 14 or later · one ZIP containing the complete application and bundled extraction engine. No additional runtime or source package is required.
 
-Optional integrity check: run `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`. The expected SHA-256 is `dcbee401c026da1bec34847f191edac09e443e2859a4bdb9f2cb90ae4713e7b7`.
+Optional integrity check: run `shasum -a 256 Universal-Extractor-v1.5.2-macOS-arm64.zip`. The expected SHA-256 is `ed9f1ce7d0379158304c111afdf1759c710522e6e665a713395ff017f603e36c`.
 
 ## First Launch: Allow the App in macOS
 
@@ -39,8 +39,8 @@ Do not disable Gatekeeper and do not run commands that remove quarantine attribu
 - Queues multiple archives and expands compound formats to their final contents.
 - Offers two output modes:
   - Create a separate folder for each archive in a chosen destination.
-  - Extract directly beside each archive; the custom path control is hidden in this mode.
-- Provides per-task conflict choices: replace, skip, keep both, or cancel.
+  - Create a same-named folder beside each archive; the custom path control is hidden in this mode.
+- Both modes place extracted items in one folder. If that folder name already exists, a numbered folder is created instead of overwriting it or scattering files into the existing directory.
 - Integrates with Finder through **Open With → Universal Extractor** and **Services → Extract with Universal Extractor**.
 - Finder-triggered jobs run silently, preserve focus, and exit automatically. The window appears only when a password is required.
 - Automatically follows the current macOS language in English and Simplified Chinese.
@@ -61,8 +61,8 @@ Requirements:
 The script runs core and real-engine integration checks, builds an arm64 release, applies an ad-hoc signature, refreshes Finder registration, and creates:
 
 - `outputs/万能解压.app`
-- `outputs/Universal-Extractor-v1.5.1-macOS-arm64.zip`
-- `outputs/Universal-Extractor-v1.5.1-Source.zip`
+- `outputs/Universal-Extractor-v1.5.2-macOS-arm64.zip`
+- `outputs/Universal-Extractor-v1.5.2-Source.zip`
 - `outputs/SHA256SUMS.txt`
 
 The build verifies both the official 7-Zip 26.02 download archive and the extracted `7zz` executable against pinned SHA-256 values. It signs the app and bundled engine ad hoc with Hardened Runtime enabled.
@@ -74,7 +74,7 @@ The build verifies both the official 7-Zip 26.02 download archive and the extrac
 - Uses exact filenames rather than wildcard expansion, and archives symbolic links without following them to external content.
 - Snapshots source archives and split volumes before inspection, testing, and extraction to prevent files from changing between security checks.
 - Checks available capacity before and during extraction, retaining a safety reserve even when the expanded size is unknown.
-- Extracts into a private staging directory on the destination volume. Direct extraction uses a rollback area so a failed merge does not discard an existing file.
+- Extracts into a private staging directory on the destination volume, then publishes the whole result as one new folder. Existing directories are not overwritten or filled with loose files.
 - Rejects destination path chains or existing merge directories that another local user could rename, inject into, or replace.
 - Cleans staging data after cancellation, password errors, corruption, or extraction failures; failed rollback data is preserved for recovery rather than deleted.
 - Propagates macOS quarantine metadata from downloaded archives to extracted executable content.

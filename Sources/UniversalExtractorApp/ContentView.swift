@@ -145,7 +145,7 @@ struct ContentView: View {
                         .truncationMode(.middle)
                         .textSelection(.enabled)
                 } else {
-                    Text(AppLocalization.text("使用每个压缩包所在的目录，无需选择路径"))
+                    Text(AppLocalization.text("在每个压缩包旁边新建同名文件夹"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -300,7 +300,7 @@ struct ContentView: View {
 
     private var emptyQueueDescription: String {
         if outputMode.wrappedValue == .directlyIntoDestination {
-            return AppLocalization.text("拖入压缩包，将直接解压到其所在目录")
+            return AppLocalization.text("拖入压缩包，将在其所在目录新建文件夹")
         }
         return coordinator.destinationURL == nil
             ? AppLocalization.text("先选择输出目录，再添加压缩包")
@@ -445,7 +445,7 @@ private struct AboutView: View {
                 .font(.system(size: 46))
                 .foregroundStyle(Color.accentColor)
             Text("万能解压").font(.title.bold())
-            Text("版本 1.5.1 · Apple Silicon")
+            Text("版本 1.5.2 · Apple Silicon")
                 .foregroundStyle(.secondary)
             Divider()
             Text("本应用使用 7-Zip 26.02 命令行组件。7-Zip 按 GNU LGPL 许可发布，部分代码受 unRAR 许可约束。")

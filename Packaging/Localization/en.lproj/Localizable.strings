@@ -5,7 +5,7 @@
 "关于与第三方许可证" = "About and third-party licenses";
 "输出方式" = "Output mode";
 "尚未选择输出目录" = "No output folder selected";
-"使用每个压缩包所在的目录，无需选择路径" = "Use each archive's folder; no output path is needed";
+"在每个压缩包旁边新建同名文件夹" = "Create a same-named folder beside each archive";
 "选择目录…" = "Choose Folder…";
 "松开即可加入队列" = "Drop to add to the queue";
 "拖入压缩包" = "Drop archives here";
@@ -20,7 +20,7 @@
 "选择压缩包" = "Choose Archives";
 "加入队列" = "Add to Queue";
 "请先选择输出目录，再拖入压缩包。" = "Choose an output folder before dropping archives.";
-"拖入压缩包，将直接解压到其所在目录" = "Drop archives to extract them directly into their own folders";
+"拖入压缩包，将在其所在目录新建文件夹" = "Drop archives to extract each one into a new folder";
 "先选择输出目录，再添加压缩包" = "Choose an output folder, then add archives";
 "拖入或选择压缩包以开始" = "Drop or choose archives to begin";
 "显示" = "Show";
@@ -37,7 +37,7 @@
 "覆盖已有文件" = "Replace Existing Files";
 "以压缩包中的文件替换原文件" = "Replace existing files with archive contents";
 "取消此任务" = "Cancel This Task";
-"版本 1.5.1 · Apple Silicon" = "Version 1.5.1 · Apple Silicon";
+"版本 1.5.2 · Apple Silicon" = "Version 1.5.2 · Apple Silicon";
 "本应用使用 7-Zip 26.02 命令行组件。7-Zip 按 GNU LGPL 许可发布，部分代码受 unRAR 许可约束。" = "This app includes the 7-Zip 26.02 command-line component. 7-Zip is distributed under the GNU LGPL, with portions covered by the unRAR license.";
 "访问 7-Zip 官方网站" = "Visit the 7-Zip Website";
 "项目主页与源代码" = "Project Home and Source Code";
@@ -58,7 +58,7 @@
 "失败" = "Failed";
 "已取消" = "Cancelled";
 "每包单独文件夹" = "Separate Folder for Each Archive";
-"直接解到压缩包所在目录" = "Extract Directly Beside Each Archive";
+"在压缩包旁边新建文件夹" = "New Folder Beside Each Archive";
 "等待处理 · 输出到 %@" = "Queued · Output to %@";
 "找不到内置解压引擎，请重新构建应用。" = "The bundled extraction engine is missing. Rebuild the app.";
 "无法识别此文件，或该压缩格式暂不受支持。" = "This file could not be recognized, or its archive format is not supported.";

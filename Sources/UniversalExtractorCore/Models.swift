@@ -39,7 +39,7 @@ public enum OutputMode: String, CaseIterable, Codable, Sendable {
     public var label: String {
         switch self {
         case .separateFolder: return AppLocalization.text("每包单独文件夹")
-        case .directlyIntoDestination: return AppLocalization.text("直接解到压缩包所在目录")
+        case .directlyIntoDestination: return AppLocalization.text("在压缩包旁边新建文件夹")
         }
     }
 }

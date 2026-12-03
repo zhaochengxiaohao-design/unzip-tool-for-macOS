@@ -54,6 +54,6 @@ jobs:
           install -m 644 "$RUNNER_TEMP/License.txt" work/7zip-26.02/License.txt
           ./scripts/build_app.sh
           codesign --verify --deep --strict "outputs/万能解压.app"
-          test -s outputs/Universal-Extractor-v1.5.1-macOS-arm64.zip
-          test -s outputs/Universal-Extractor-v1.5.1-Source.zip
+          test -s outputs/Universal-Extractor-v1.5.2-macOS-arm64.zip
+          test -s outputs/Universal-Extractor-v1.5.2-Source.zip
           test -s outputs/SHA256SUMS.txt
