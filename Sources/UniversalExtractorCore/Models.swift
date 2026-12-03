@@ -296,10 +296,33 @@ public enum ArchiveEngineError: LocalizedError, Equatable, Sendable {
     }
 }
 
+public struct EngineProgress: Equatable, Sendable {
+    public var fraction: Double?
+    public var processedBytes: UInt64?
+
+    public init(fraction: Double? = nil, processedBytes: UInt64? = nil) {
+        self.fraction = fraction
+        self.processedBytes = processedBytes
+    }
+}
+
 public protocol ArchiveEngine: AnyObject {
     func inspect(_ archive: URL, password: String?) async throws -> ArchiveInspection
     func test(_ archive: URL, password: String?, progress: @escaping @Sendable (Double) -> Void) async throws
     func extract(_ archive: URL, to destination: URL, password: String?, progress: @escaping @Sendable (Double) -> Void) async throws
+    func test(
+        _ archive: URL,
+        password: String?,
+        expectedUncompressedBytes: Int64?,
+        progress: @escaping @Sendable (EngineProgress) -> Void
+    ) async throws
+    func extract(
+        _ archive: URL,
+        to destination: URL,
+        password: String?,
+        expectedUncompressedBytes: Int64?,
+        progress: @escaping @Sendable (EngineProgress) -> Void
+    ) async throws
     func cancel()
 }
 

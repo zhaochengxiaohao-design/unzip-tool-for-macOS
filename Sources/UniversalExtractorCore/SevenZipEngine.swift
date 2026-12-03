@@ -52,11 +52,21 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
     }
 
     public func test(_ archive: URL, password: String?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await test(archive, password: password, expectedUncompressedBytes: nil, progress: Self.forwardFraction(progress))
+    }
+
+    public func test(
+        _ archive: URL,
+        password: String?,
+        expectedUncompressedBytes: Int64?,
+        progress: @escaping @Sendable (EngineProgress) -> Void
+    ) async throws {
         try validatePassword(password)
         try await withOperation { operation in
             let result = try await self.run(
                 arguments: ["t", "-spd", "-y", "-bso1", "-bse1", "-bsp1", archive.path],
                 password: password,
+                expectedUncompressedBytes: expectedUncompressedBytes,
                 progress: progress,
                 operation: operation
             )
@@ -65,15 +75,38 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
     }
 
     public func extract(_ archive: URL, to destination: URL, password: String?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await extract(
+            archive,
+            to: destination,
+            password: password,
+            expectedUncompressedBytes: nil,
+            progress: Self.forwardFraction(progress)
+        )
+    }
+
+    public func extract(
+        _ archive: URL,
+        to destination: URL,
+        password: String?,
+        expectedUncompressedBytes: Int64?,
+        progress: @escaping @Sendable (EngineProgress) -> Void
+    ) async throws {
         try validatePassword(password)
         try await withOperation { operation in
             let result = try await self.run(
                 arguments: ["x", "-spd", "-y", "-aoa", "-bso1", "-bse1", "-bsp1", "-o\(destination.path)", archive.path],
                 password: password,
+                expectedUncompressedBytes: expectedUncompressedBytes,
                 progress: progress,
                 operation: operation
             )
             try self.classifyFailure(result, archive: archive, suppliedPassword: password != nil)
+        }
+    }
+
+    private static func forwardFraction(_ progress: @escaping @Sendable (Double) -> Void) -> @Sendable (EngineProgress) -> Void {
+        { update in
+            if let fraction = update.fraction { progress(fraction) }
         }
     }
 
@@ -137,7 +170,7 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
             let result = try await self.run(
                 arguments: ["t", "-spd", "-y", "-bso1", "-bse1", "-bsp1", request.outputURL.path],
                 password: request.password,
-                progress: progress,
+                progress: Self.forwardFraction(progress),
                 operation: operation
             )
             try self.classifyFailure(result, archive: request.outputURL, suppliedPassword: request.password != nil)
@@ -200,7 +233,8 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
         arguments: [String],
         password: String?,
         passwordResponseCount: Int = 1,
-        progress: (@Sendable (Double) -> Void)?,
+        expectedUncompressedBytes: Int64? = nil,
+        progress: (@Sendable (EngineProgress) -> Void)?,
         operation: OperationContext,
         captureTechnicalListing: Bool = false
     ) async throws -> ProcessResult {
@@ -215,7 +249,11 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
             let process = Process()
             let outputPipe = Pipe()
             let inputPipe = Pipe()
-            let collector = OutputCollector(progress: progress, captureTechnicalListing: captureTechnicalListing)
+            let collector = OutputCollector(
+                progress: progress,
+                expectedUncompressedBytes: expectedUncompressedBytes,
+                captureTechnicalListing: captureTechnicalListing
+            )
             let readerFinished = DispatchGroup()
             readerFinished.enter()
             process.executableURL = executableURL
@@ -309,7 +347,7 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
             arguments: arguments,
             password: password,
             passwordResponseCount: 1,
-            progress: progress,
+            progress: Self.forwardFraction(progress),
             operation: operation
         )
         try classifyFailure(result, archive: output, suppliedPassword: password != nil)
@@ -482,6 +520,79 @@ public final class SevenZipEngine: ArchiveEngine, ArchiveCompressionEngine, @unc
     }
 }
 
+public struct SevenZipProgressDecoder {
+    private static let maximumDisplayBytes = 512
+    private var display: [UInt8] = []
+    private let expectedBytes: UInt64?
+
+    public init(expectedUncompressedBytes: Int64?) {
+        if let expectedUncompressedBytes, expectedUncompressedBytes > 0 {
+            expectedBytes = UInt64(expectedUncompressedBytes)
+        } else {
+            expectedBytes = nil
+        }
+    }
+
+    /// Applies 7-Zip's macOS progress stream. Percent lines are rewritten with
+    /// backspaces and no newline; unknown totals are reported as mebibytes (`M`).
+    public mutating func consume(_ chunk: Data) -> EngineProgress? {
+        var latest: EngineProgress?
+        for byte in chunk {
+            switch byte {
+            case 0x08:
+                if !display.isEmpty { display.removeLast() }
+            case 0x0D, 0x0A:
+                if let reading = reading(in: display) { latest = reading }
+                display.removeAll(keepingCapacity: true)
+            default:
+                if display.count >= Self.maximumDisplayBytes {
+                    display.removeFirst(display.count - Self.maximumDisplayBytes / 2)
+                }
+                display.append(byte)
+                if byte == 0x25 || byte == 0x4D, let reading = reading(in: display) {
+                    latest = reading
+                }
+            }
+        }
+        return latest
+    }
+
+    private func reading(in bytes: [UInt8]) -> EngineProgress? {
+        var index = 0
+        while index < bytes.count, bytes[index] == 0x20 { index += 1 }
+        guard index < bytes.count, bytes[index].isNumber else { return nil }
+        var value: UInt64 = 0
+        var digits = 0
+        while index < bytes.count, bytes[index].isNumber {
+            let digit = UInt64(bytes[index] - 0x30)
+            guard value <= (UInt64.max - digit) / 10 else { return nil }
+            value = value * 10 + digit
+            digits += 1
+            index += 1
+            guard digits <= 12 else { return nil }
+        }
+        guard index < bytes.count else { return nil }
+        switch bytes[index] {
+        case 0x25:
+            guard digits <= 3, value <= 100 else { return nil }
+            return EngineProgress(fraction: Double(value) / 100)
+        case 0x4D:
+            let next = index + 1
+            if next < bytes.count, bytes[next] != 0x20, bytes[next] != 0x09 { return nil }
+            guard value <= (UInt64.max >> 20) else { return nil }
+            let processed = value << 20
+            let fraction = expectedBytes.map { min(Double(processed) / Double($0), 1) }
+            return EngineProgress(fraction: fraction, processedBytes: processed)
+        default:
+            return nil
+        }
+    }
+}
+
+private extension UInt8 {
+    var isNumber: Bool { self >= 0x30 && self <= 0x39 }
+}
+
 private final class OutputCollector: @unchecked Sendable {
     struct Result: Sendable {
         var output: String
@@ -494,7 +605,6 @@ private final class OutputCollector: @unchecked Sendable {
 
     private static let maximumTailBytes = 2_000_000
     private static let maximumLineBytes = 1_048_576
-    private static let progressExpression = try! NSRegularExpression(pattern: #"(?:^|\s)(\d{1,3})%"#)
     private let lock = NSLock()
     private var tailData = Data()
     private var pendingLineData = Data()
@@ -502,7 +612,9 @@ private final class OutputCollector: @unchecked Sendable {
     private var finished = false
     private var lineLimitExceeded = false
     private var requestedListingTermination = false
-    private let progress: (@Sendable (Double) -> Void)?
+    private var progressDecoder: SevenZipProgressDecoder
+    private var lastProgress: EngineProgress?
+    private let progress: (@Sendable (EngineProgress) -> Void)?
     private let listingParser: TechnicalListingParser?
 
     func takeListingTerminationRequest() -> Bool {
@@ -516,14 +628,19 @@ private final class OutputCollector: @unchecked Sendable {
         return true
     }
 
-    init(progress: (@Sendable (Double) -> Void)?, captureTechnicalListing: Bool) {
+    init(
+        progress: (@Sendable (EngineProgress) -> Void)?,
+        expectedUncompressedBytes: Int64?,
+        captureTechnicalListing: Bool
+    ) {
         self.progress = progress
+        progressDecoder = SevenZipProgressDecoder(expectedUncompressedBytes: expectedUncompressedBytes)
         listingParser = captureTechnicalListing ? TechnicalListingParser() : nil
     }
 
     func append(_ chunk: Data) {
         guard !chunk.isEmpty else { return }
-        var progressValues: [Double] = []
+        var progressUpdate: EngineProgress?
         lock.lock()
         guard !finished else {
             lock.unlock()
@@ -535,16 +652,20 @@ private final class OutputCollector: @unchecked Sendable {
         }
         if !lineLimitExceeded {
             pendingLineData.append(chunk)
-            progressValues = drainCompleteLines()
+            drainCompleteLines()
             if pendingLineData.count > Self.maximumLineBytes {
                 pendingLineData.removeAll(keepingCapacity: false)
                 lineLimitExceeded = listingParser != nil
             }
         }
+        if progress != nil, let update = progressDecoder.consume(chunk), update != lastProgress {
+            lastProgress = update
+            progressUpdate = update
+        }
         lock.unlock()
 
-        if let progress {
-            for value in progressValues { progress(value) }
+        if let progress, let progressUpdate {
+            progress(progressUpdate)
         }
     }
 
@@ -568,8 +689,7 @@ private final class OutputCollector: @unchecked Sendable {
 
     /// Must be called with `lock` held. UTF-8 code points are never split because
     /// decoding happens only after an ASCII CR/LF byte boundary is found.
-    private func drainCompleteLines() -> [Double] {
-        var progressValues: [Double] = []
+    private func drainCompleteLines() {
         while let delimiter = pendingLineData.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) {
             let line = Data(pendingLineData[..<delimiter])
             var consumedThrough = pendingLineData.index(after: delimiter)
@@ -579,25 +699,17 @@ private final class OutputCollector: @unchecked Sendable {
                 consumedThrough = pendingLineData.index(after: consumedThrough)
             }
             pendingLineData.removeSubrange(..<consumedThrough)
-            if let value = consumeLineData(line) { progressValues.append(value) }
+            consumeLineData(line)
         }
-        return progressValues
     }
 
     /// Must be called with `lock` held.
-    @discardableResult
-    private func consumeLineData(_ data: Data) -> Double? {
+    private func consumeLineData(_ data: Data) {
         guard let line = String(data: data, encoding: .utf8) else {
             hadInvalidUTF8 = true
-            return nil
+            return
         }
         listingParser?.consume(line)
-        guard progress != nil else { return nil }
-        let range = NSRange(line.startIndex..., in: line)
-        guard let match = Self.progressExpression.matches(in: line, range: range).last,
-              let valueRange = Range(match.range(at: 1), in: line),
-              let value = Double(line[valueRange]) else { return nil }
-        return min(max(value / 100, 0), 1)
     }
 }
 

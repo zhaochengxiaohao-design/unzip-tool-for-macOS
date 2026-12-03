@@ -208,12 +208,21 @@ public final class ExtractionCoordinator: ObservableObject {
 
         do {
             try cancellationToken.check()
-            update(jobID, state: .inspecting, progress: 0, detail: AppLocalization.text("正在根据文件内容识别格式…"))
+            update(jobID, state: .inspecting, progress: 0, detail: AppLocalization.text("正在制作压缩包安全快照…"))
             let sourceURL = job.sourceURL
+            let snapshotProgress: @Sendable (Double) -> Void = { [weak self] fraction in
+                Task { @MainActor in
+                    self?.updateProgress(jobID, progress: min(max(fraction, 0), 1) * 0.05)
+                }
+            }
             let preparedSource = try await Task.detached(priority: .userInitiated) {
                 try cancellationToken.check()
                 let originalQuarantine = try QuarantinePropagation.metadata(at: sourceURL)
-                let archive = try workspace.snapshotArchive(sourceURL, cancellationToken: cancellationToken)
+                let archive = try workspace.snapshotArchive(
+                    sourceURL,
+                    cancellationToken: cancellationToken,
+                    onProgress: snapshotProgress
+                )
                 let snapshotQuarantine = try QuarantinePropagation.metadata(at: archive)
                 try cancellationToken.check()
                 return PreparedExtractionSource(
@@ -222,6 +231,7 @@ public final class ExtractionCoordinator: ObservableObject {
                 )
             }.value
             let archive = preparedSource.archiveURL
+            update(jobID, state: .inspecting, progress: 0.05, detail: AppLocalization.text("正在根据文件内容识别格式…"))
 
             let inspectionResult = try await inspectArchiveWithPasswordRetry(
                 archive,
@@ -244,18 +254,27 @@ public final class ExtractionCoordinator: ObservableObject {
             }.value
             updateFormat(jobID, inspection.format.isEmpty ? AppLocalization.text("自动识别") : inspection.format)
 
-            update(jobID, state: .testing, progress: 0, detail: AppLocalization.text("正在校验压缩包完整性…"))
+            update(jobID, state: .testing, progress: 0.05, detail: AppLocalization.text("正在校验压缩包完整性…"))
             password = try await testArchiveWithPasswordRetry(
                 archive,
                 archiveName: job.displayName,
                 initialPassword: password,
+                expectedUncompressedBytes: Self.knownUncompressedBytes(inspection),
                 jobID: jobID,
                 cancellationToken: cancellationToken
-            ) { [weak self] progress in
-                Task { @MainActor in self?.updateProgress(jobID, progress: progress * 0.15) }
+            ) { [weak self] update in
+                Task { @MainActor in
+                    self?.applyEngineProgress(
+                        jobID,
+                        update: update,
+                        progressStart: 0.05,
+                        progressEnd: 0.20,
+                        byteDetailKey: "正在校验压缩包完整性…（已处理 %@）"
+                    )
+                }
             }
 
-            update(jobID, state: .extracting, progress: 0.15, detail: AppLocalization.text("正在解压…"))
+            update(jobID, state: .extracting, progress: 0.20, detail: AppLocalization.text("正在解压…"))
             try await extractLayers(
                 archive: archive,
                 inspection: inspection,
@@ -263,7 +282,7 @@ public final class ExtractionCoordinator: ObservableObject {
                 password: password,
                 jobID: jobID,
                 depth: 0,
-                progressStart: 0.15,
+                progressStart: 0.20,
                 progressEnd: 0.95,
                 workspace: workspace,
                 cancellationToken: cancellationToken
@@ -378,6 +397,7 @@ public final class ExtractionCoordinator: ObservableObject {
         workspace: SecureExtractionWorkspace,
         cancellationToken: ExtractionCancellationToken
     ) async throws {
+        let expectedUncompressedBytes = Self.knownUncompressedBytes(inspection)
         try await Task.detached(priority: .userInitiated) {
             try cancellationToken.check()
             try ArchiveSecurity.validateDiskSpace(for: inspection, at: workspace.rootURL)
@@ -389,9 +409,20 @@ public final class ExtractionCoordinator: ObservableObject {
 
         let capacityMonitor = startCapacityMonitor(at: workspace.rootURL, jobID: jobID)
         do {
-            try await engine.extract(archive, to: output, password: password) { [weak self] progress in
+            try await engine.extract(
+                archive,
+                to: output,
+                password: password,
+                expectedUncompressedBytes: expectedUncompressedBytes
+            ) { [weak self] update in
                 Task { @MainActor in
-                    self?.updateProgress(jobID, progress: progressStart + progress * (layerEnd - progressStart))
+                    self?.applyEngineProgress(
+                        jobID,
+                        update: update,
+                        progressStart: progressStart,
+                        progressEnd: layerEnd,
+                        byteDetailKey: "正在解压…（已处理 %@）"
+                    )
                 }
             }
             capacityMonitor.cancel()
@@ -446,6 +477,7 @@ public final class ExtractionCoordinator: ObservableObject {
             nestedArchive,
             archiveName: nestedArchive.lastPathComponent,
             initialPassword: nestedInspectionResult.password,
+            expectedUncompressedBytes: Self.knownUncompressedBytes(nestedInspection),
             jobID: jobID,
             cancellationToken: cancellationToken,
             progress: { _ in }
@@ -526,15 +558,21 @@ public final class ExtractionCoordinator: ObservableObject {
         _ archive: URL,
         archiveName: String,
         initialPassword: String?,
+        expectedUncompressedBytes: Int64?,
         jobID: UUID,
         cancellationToken: ExtractionCancellationToken,
-        progress: @escaping @Sendable (Double) -> Void
+        progress: @escaping @Sendable (EngineProgress) -> Void
     ) async throws -> String? {
         var password = initialPassword
         while true {
             try cancellationToken.check()
             do {
-                try await engine.test(archive, password: password, progress: progress)
+                try await engine.test(
+                    archive,
+                    password: password,
+                    expectedUncompressedBytes: expectedUncompressedBytes,
+                    progress: progress
+                )
                 try cancellationToken.check()
                 return password
             } catch ArchiveEngineError.passwordRequired {
@@ -630,6 +668,37 @@ public final class ExtractionCoordinator: ObservableObject {
     private func updateProgress(_ id: UUID, progress: Double) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         jobs[index].progress = min(max(progress, 0), 1)
+    }
+
+    private func updateDetail(_ id: UUID, _ detail: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].detail = detail
+    }
+
+    private func applyEngineProgress(
+        _ id: UUID,
+        update: EngineProgress,
+        progressStart: Double,
+        progressEnd: Double,
+        byteDetailKey: String
+    ) {
+        if let fraction = update.fraction {
+            updateProgress(id, progress: progressStart + fraction * (progressEnd - progressStart))
+        } else if let bytes = update.processedBytes {
+            updateDetail(id, AppLocalization.format(byteDetailKey, Self.formattedByteCount(bytes)))
+        }
+    }
+
+    private static func knownUncompressedBytes(_ inspection: ArchiveInspection) -> Int64? {
+        guard !inspection.hasUnknownEntrySizes,
+              !inspection.uncompressedSizeOverflowed,
+              inspection.totalUncompressedSize > 0 else { return nil }
+        return inspection.totalUncompressedSize
+    }
+
+    private static func formattedByteCount(_ bytes: UInt64) -> String {
+        let bounded = Int64(min(bytes, UInt64(Int64.max)))
+        return ByteCountFormatter.string(fromByteCount: bounded, countStyle: .file)
     }
 
     private func updateFormat(_ id: UUID, _ format: String) {

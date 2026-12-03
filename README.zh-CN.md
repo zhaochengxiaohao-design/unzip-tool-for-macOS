@@ -8,11 +8,11 @@
 
 ## 直接下载
 
-[**⬇ 下载万能解压 v1.5.0 macOS 版**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.0/Universal-Extractor-v1.5.0-macOS-arm64.zip)
+[**⬇ 下载万能解压 v1.5.1 macOS 版**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.1/Universal-Extractor-v1.5.1-macOS-arm64.zip)
 
 适用于 Apple Silicon、macOS 14 或更高版本。这个 ZIP 已包含完整 App 和内置解压引擎，不需要另外下载运行组件或源码包。
 
-可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.0-macOS-arm64.zip`，正确的 SHA-256 应为 `16c88e7d1f5e2739679dc81747ec611a344c1daf39755e372c2882bb4c6ab425`。
+可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`，正确的 SHA-256 应为 `d4444142134e27a25cb8961507a76de4f592cb1343f1fe78f3475d1c15867c1c`。
 
 ## 首次打开：在 macOS 中批准 App
 
@@ -61,8 +61,8 @@
 脚本会运行核心检查和真实解压引擎集成测试，构建 arm64 发布版，执行 ad-hoc 签名，刷新 Finder 注册，并生成：
 
 - `outputs/万能解压.app`
-- `outputs/Universal-Extractor-v1.5.0-macOS-arm64.zip`
-- `outputs/Universal-Extractor-v1.5.0-Source.zip`
+- `outputs/Universal-Extractor-v1.5.1-macOS-arm64.zip`
+- `outputs/Universal-Extractor-v1.5.1-Source.zip`
 - `outputs/SHA256SUMS.txt`
 
 构建过程会使用固定的 SHA-256 值分别校验官方 7-Zip 26.02 下载归档和解包后的 `7zz` 可执行文件，并为 App 及内置引擎启用 Hardened Runtime 后执行 ad-hoc 签名。

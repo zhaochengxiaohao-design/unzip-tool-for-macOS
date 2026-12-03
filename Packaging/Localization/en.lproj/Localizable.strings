@@ -37,7 +37,7 @@
 "覆盖已有文件" = "Replace Existing Files";
 "以压缩包中的文件替换原文件" = "Replace existing files with archive contents";
 "取消此任务" = "Cancel This Task";
-"版本 1.5.0 · Apple Silicon" = "Version 1.5.0 · Apple Silicon";
+"版本 1.5.1 · Apple Silicon" = "Version 1.5.1 · Apple Silicon";
 "本应用使用 7-Zip 26.02 命令行组件。7-Zip 按 GNU LGPL 许可发布，部分代码受 unRAR 许可约束。" = "This app includes the 7-Zip 26.02 command-line component. 7-Zip is distributed under the GNU LGPL, with portions covered by the unRAR license.";
 "访问 7-Zip 官方网站" = "Visit the 7-Zip Website";
 "项目主页与源代码" = "Project Home and Source Code";
@@ -79,10 +79,13 @@
 "解压内容" = "Extracted Contents";
 "请先选择输出目录。" = "Choose an output folder first.";
 "用户已取消" = "Cancelled by user";
+"正在制作压缩包安全快照…" = "Making a private snapshot of the archive…";
 "正在根据文件内容识别格式…" = "Detecting the archive format from its contents…";
 "自动识别" = "Auto-detected";
 "正在校验压缩包完整性…" = "Testing archive integrity…";
+"正在校验压缩包完整性…（已处理 %@）" = "Testing archive integrity… (%@ processed)";
 "正在解压…" = "Extracting…";
+"正在解压…（已处理 %@）" = "Extracting… (%@ processed)";
 "正在整理输出文件…" = "Finalizing output files…";
 "解压完成" = "Extraction completed";
 "正在展开组合压缩层 %d…" = "Expanding compound archive layer %d…";

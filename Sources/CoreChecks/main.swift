@@ -413,6 +413,38 @@ do {
         "直接合并拒绝不可信的已有目标子目录"
     )
 
+    var backspaceDecoder = SevenZipProgressDecoder(expectedUncompressedBytes: nil)
+    var previousProgress = ""
+    func progressFrame(_ text: String) -> Data {
+        var data = Data()
+        let count = previousProgress.utf8.count
+        data.append(Data(repeating: 0x08, count: count))
+        data.append(Data(repeating: 0x20, count: count))
+        data.append(Data(repeating: 0x08, count: count))
+        data.append(Data(text.utf8))
+        previousProgress = text
+        return data
+    }
+    _ = backspaceDecoder.consume(progressFrame("  1% notes.txt"))
+    let rewritten = backspaceDecoder.consume(progressFrame(" 42% notes 90%.txt"))
+    try check(rewritten?.fraction == 0.42 && rewritten?.processedBytes == nil, "退格重绘的百分号进度")
+
+    var knownSizeDecoder = SevenZipProgressDecoder(expectedUncompressedBytes: 100 << 20)
+    let mebibytes = knownSizeDecoder.consume(Data("  25M payload\n".utf8))
+    try check(
+        mebibytes?.fraction == 0.25 && mebibytes?.processedBytes == UInt64(25) << 20,
+        "已知展开大小时把 MiB 折算成百分比"
+    )
+    var unknownSizeDecoder = SevenZipProgressDecoder(expectedUncompressedBytes: nil)
+    let unknownMebibytes = unknownSizeDecoder.consume(Data("  25M\n".utf8))
+    try check(
+        unknownMebibytes?.fraction == nil && unknownMebibytes?.processedBytes == UInt64(25) << 20,
+        "未知展开大小保留已处理字节"
+    )
+    var carriageDecoder = SevenZipProgressDecoder(expectedUncompressedBytes: nil)
+    let carriage = carriageDecoder.consume(Data("  1%\r  8%".utf8))
+    try check(carriage?.fraction == 0.08, "回车重绘进度")
+
     print("全部 \(passed) 项核心检查通过。")
 } catch {
     FileHandle.standardError.write(Data("测试失败：\(error.localizedDescription)\n".utf8))

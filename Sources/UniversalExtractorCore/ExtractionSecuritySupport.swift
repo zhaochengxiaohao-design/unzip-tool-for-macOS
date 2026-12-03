@@ -349,7 +349,11 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
         }
     }
 
-    func snapshotArchive(_ source: URL, cancellationToken: ExtractionCancellationToken) throws -> URL {
+    func snapshotArchive(
+        _ source: URL,
+        cancellationToken: ExtractionCancellationToken,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) throws -> URL {
         try cancellationToken.check()
         try validateRootIdentity()
         let volumes = try relatedVolumes(for: source)
@@ -370,19 +374,33 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
         }
         try ArchiveSecurity.validateAdditionalDiskSpace(required: required, at: rootURL)
 
+        var copied: Int64 = 0
+        var lastReportedFraction = -1.0
+        func reportProgress(_ delta: Int64) {
+            copied += delta
+            guard let onProgress, required > 0 else { return }
+            let fraction = min(max(Double(copied) / Double(required), 0), 1)
+            if fraction - lastReportedFraction >= 0.01 || fraction == 1 {
+                lastReportedFraction = fraction
+                onProgress(fraction)
+            }
+        }
+
         for volume in volumes {
             try cancellationToken.check()
             let destination = snapshotsURL.appendingPathComponent(volume.lastPathComponent, isDirectory: false)
             try copyRegularFile(
                 from: volume,
                 to: destination,
-                cancellationToken: cancellationToken
+                cancellationToken: cancellationToken,
+                onBytesCopied: reportProgress
             )
             try cancellationToken.check()
             guard try SecurePOSIXFileSystem.information(at: destination).kind == .regular else {
                 throw ExtractionSecuritySupportError.unsafeSource(volume.lastPathComponent)
             }
         }
+        onProgress?(1)
 
         let snapshot = snapshotsURL.appendingPathComponent(source.lastPathComponent, isDirectory: false)
         guard try SecurePOSIXFileSystem.information(at: snapshot).kind == .regular else {
@@ -419,7 +437,8 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
     private func copyRegularFile(
         from source: URL,
         to destination: URL,
-        cancellationToken: ExtractionCancellationToken
+        cancellationToken: ExtractionCancellationToken,
+        onBytesCopied: ((Int64) -> Void)? = nil
     ) throws {
         let sourceDescriptor = source.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
         guard sourceDescriptor >= 0 else {
@@ -432,6 +451,12 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
               initial.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               initial.st_size >= 0 else {
             throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
+        }
+
+        if try cloneRegularFile(from: source, to: destination, sourceStat: initial) {
+            try cancellationToken.check()
+            onBytesCopied?(Int64(initial.st_size))
+            return
         }
 
         let destinationDescriptor = destination.path.withCString {
@@ -476,6 +501,7 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
                 written += writeCount
             }
             remaining -= Int64(readCount)
+            onBytesCopied?(Int64(readCount))
         }
         guard Darwin.fsync(destinationDescriptor) == 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
@@ -488,6 +514,42 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
             throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
         }
         completed = true
+    }
+
+    /// Same-volume APFS clones share blocks until either file is written, so a
+    /// multi-gigabyte archive does not have to be copied byte by byte.
+    private func cloneRegularFile(from source: URL, to destination: URL, sourceStat: stat) throws -> Bool {
+        let cloned = source.path.withCString { sourcePath in
+            destination.path.withCString { destinationPath in
+                Darwin.clonefile(sourcePath, destinationPath, UInt32(CLONE_NOFOLLOW))
+            }
+        }
+        if cloned != 0 {
+            let error = errno
+            if error == EXDEV || error == ENOTSUP || error == EOPNOTSUPP || error == EINVAL || error == ENOSYS {
+                return false
+            }
+            throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
+        }
+
+        let descriptor = destination.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
+        guard descriptor >= 0 else {
+            try? fileManager.removeItem(at: destination)
+            throw ExtractionSecuritySupportError.unsafeSource(destination.lastPathComponent)
+        }
+        defer { Darwin.close(descriptor) }
+        guard Darwin.fchmod(descriptor, 0o600) == 0 else {
+            try? fileManager.removeItem(at: destination)
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
+        }
+        var clonedStat = stat()
+        guard Darwin.fstat(descriptor, &clonedStat) == 0,
+              clonedStat.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              clonedStat.st_size == sourceStat.st_size else {
+            try? fileManager.removeItem(at: destination)
+            throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
+        }
+        return true
     }
 
     private func relatedVolumes(for source: URL) throws -> [URL] {
