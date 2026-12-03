@@ -295,12 +295,19 @@ struct EngineChecks {
             let directCoordinator = await MainActor.run { ExtractionCoordinator(engine: SevenZipEngine(executableURL: engineURL)) }
             await MainActor.run { directCoordinator.addFiles([directArchive], outputMode: .directlyIntoDestination) }
             let directJob = try await waitForCompletion(directCoordinator)
+            let directFolder = directDirectory.appendingPathComponent("直接模式", isDirectory: true)
+            let directOutput = directFolder.appendingPathComponent("source/中文 文件.txt")
+            let publishedFolder = directJob.outputURL?.standardizedFileURL.path
             guard directJob.state == .completed,
-                  directJob.destinationURL == directDirectory,
-                  manager.fileExists(atPath: directDirectory.appendingPathComponent("source/中文 文件.txt").path) else {
-                throw CheckError("界面直接模式仍依赖输出路径：\(directJob.detail)")
+                  directJob.destinationURL.standardizedFileURL.path == directDirectory.standardizedFileURL.path,
+                  publishedFolder == directFolder.standardizedFileURL.path,
+                  manager.fileExists(atPath: directOutput.path),
+                  !manager.fileExists(atPath: directDirectory.appendingPathComponent("source").path) else {
+                throw CheckError(
+                    "界面直接模式未把内容装进单独文件夹：\(directJob.detail) output=\(publishedFolder ?? "nil")"
+                )
             }
-            print("✓ 界面直接模式无需选择路径并输出到压缩包所在目录")
+            print("✓ 界面直接模式在压缩包旁边新建文件夹")
 
             print("全部实际引擎检查通过。")
         } catch {

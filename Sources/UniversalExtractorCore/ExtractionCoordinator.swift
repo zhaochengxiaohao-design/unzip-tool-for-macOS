@@ -288,7 +288,7 @@ public final class ExtractionCoordinator: ObservableObject {
                 cancellationToken: cancellationToken
             )
             let fileManager = self.fileManager
-            let allowSymbolicLinks = job.outputMode == .separateFolder
+            let allowSymbolicLinks = true
             try await Task.detached(priority: .userInitiated) {
                 try cancellationToken.check()
                 try ArchiveSecurity.validateExtractedTree(
@@ -308,45 +308,18 @@ public final class ExtractionCoordinator: ObservableObject {
             }.value
             update(jobID, state: .finalizing, progress: 0.96, detail: AppLocalization.text("正在整理输出文件…"))
 
-            let finalURL: URL
-            switch job.outputMode {
-            case .separateFolder:
-                let desired = destination.appendingPathComponent(ArchiveUtilities.outputBaseName(for: job.sourceURL), isDirectory: true)
-                finalURL = try await Task.detached(priority: .userInitiated) {
-                    try cancellationToken.check()
-                    return try SecurePOSIXFileSystem.moveToUniqueDestination(
-                        from: staging,
-                        desired: desired,
-                        shouldCancel: { cancellationToken.isCancelled || Task.isCancelled }
-                    )
-                }.value
-            case .directlyIntoDestination:
-                var policy: CollisionPolicy = .keepBoth
-                let hasCollisions = try await Task.detached(priority: .userInitiated) {
-                    try cancellationToken.check()
-                    return try FileMerger.hasCollisions(
-                        from: staging,
-                        into: destination,
-                        fileManager: fileManager,
-                        shouldCancel: { cancellationToken.isCancelled || Task.isCancelled }
-                    )
-                }.value
-                if hasCollisions {
-                    policy = await requestCollisionChoice(jobID: jobID, archiveName: job.displayName)
-                    guard policy != .cancel else { throw ArchiveEngineError.cancelled }
-                }
+            let desired = destination.appendingPathComponent(
+                ArchiveUtilities.outputBaseName(for: job.sourceURL),
+                isDirectory: true
+            )
+            let finalURL = try await Task.detached(priority: .userInitiated) {
                 try cancellationToken.check()
-                try await Task.detached(priority: .userInitiated) {
-                    try FileMerger.merge(
-                        from: staging,
-                        into: destination,
-                        policy: policy,
-                        fileManager: fileManager,
-                        shouldCancel: { cancellationToken.isCancelled || Task.isCancelled }
-                    )
-                }.value
-                finalURL = destination
-            }
+                return try SecurePOSIXFileSystem.moveToUniqueDestination(
+                    from: staging,
+                    desired: desired,
+                    shouldCancel: { cancellationToken.isCancelled || Task.isCancelled }
+                )
+            }.value
 
             updateOutput(jobID, outputURL: finalURL)
             terminalState = .completed
@@ -645,14 +618,6 @@ public final class ExtractionCoordinator: ObservableObject {
         return await withCheckedContinuation { continuation in
             passwordContinuation = continuation
             passwordRequest = PasswordRequest(jobID: jobID, archiveName: archiveName, message: message)
-        }
-    }
-
-    private func requestCollisionChoice(jobID: UUID, archiveName: String) async -> CollisionPolicy {
-        update(jobID, state: .waitingForCollisionChoice, progress: 0.96, detail: AppLocalization.text("目标目录中存在同名文件"))
-        return await withCheckedContinuation { continuation in
-            collisionContinuation = continuation
-            collisionRequest = CollisionRequest(jobID: jobID, archiveName: archiveName)
         }
     }
 

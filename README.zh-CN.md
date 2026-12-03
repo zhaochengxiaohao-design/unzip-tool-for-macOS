@@ -8,11 +8,11 @@
 
 ## 直接下载
 
-[**⬇ 下载万能解压 v1.5.1 macOS 版**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.1/Universal-Extractor-v1.5.1-macOS-arm64.zip)
+[**⬇ 下载万能解压 v1.5.2 macOS 版**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.2/Universal-Extractor-v1.5.2-macOS-arm64.zip)
 
 适用于 Apple Silicon、macOS 14 或更高版本。这个 ZIP 已包含完整 App 和内置解压引擎，不需要另外下载运行组件或源码包。
 
-可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`，正确的 SHA-256 应为 `dcbee401c026da1bec34847f191edac09e443e2859a4bdb9f2cb90ae4713e7b7`。
+可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.2-macOS-arm64.zip`，正确的 SHA-256 应为 `ed9f1ce7d0379158304c111afdf1759c710522e6e665a713395ff017f603e36c`。
 
 ## 首次打开：在 macOS 中批准 App
 
@@ -39,8 +39,8 @@
 - 支持多任务队列，并将组合压缩格式完整展开到最终内容。
 - 提供两种输出模式：
   - 在选定目录中为每个压缩包创建独立文件夹。
-  - 直接解压到压缩包所在目录；选择该模式时隐藏自定义路径选项。
-- 文件冲突可按任务选择覆盖、跳过、保留两者或取消。
+  - 在压缩包所在目录新建同名文件夹；选择该模式时隐藏自定义路径选项。
+- 两种模式都把解压内容装进一个文件夹。若同名文件夹已存在，则自动编号，不覆盖原目录，也不把文件散落到现有目录。
 - 支持 Finder 的“打开方式 → 万能解压”和“服务 → 使用万能解压”。
 - Finder 触发的任务静默运行、不抢焦点，完成后自动退出；仅需要密码时显示窗口。
 - 根据 macOS 当前语言自动切换简体中文或英文。
@@ -61,8 +61,8 @@
 脚本会运行核心检查和真实解压引擎集成测试，构建 arm64 发布版，执行 ad-hoc 签名，刷新 Finder 注册，并生成：
 
 - `outputs/万能解压.app`
-- `outputs/Universal-Extractor-v1.5.1-macOS-arm64.zip`
-- `outputs/Universal-Extractor-v1.5.1-Source.zip`
+- `outputs/Universal-Extractor-v1.5.2-macOS-arm64.zip`
+- `outputs/Universal-Extractor-v1.5.2-Source.zip`
 - `outputs/SHA256SUMS.txt`
 
 构建过程会使用固定的 SHA-256 值分别校验官方 7-Zip 26.02 下载归档和解包后的 `7zz` 可执行文件，并为 App 及内置引擎启用 Hardened Runtime 后执行 ad-hoc 签名。
@@ -74,7 +74,7 @@
 - 对文件名禁用通配符扩展；创建压缩包时保存符号链接本身，不跟随读取外部目标内容。
 - 在识别、测试和解压前快照源压缩包与分卷，避免文件在安全检查阶段之间被替换。
 - 在解压前和解压期间检查磁盘空间；即使展开大小未知，也会保留安全余量。
-- 始终先解压到目标卷上的私有临时目录；直接解压使用回滚区，合并失败不会丢弃原有文件。
+- 始终先解压到目标卷上的私有临时目录，再把整个结果文件夹排他发布到目标位置，不把内容散落到已有目录。
 - 拒绝可被其他本机用户改名、注入或替换的目标路径链与已有合并目录。
 - 任务取消、密码错误、文件损坏或解压失败时清理临时数据；若回滚失败则保留恢复数据，不删除唯一副本。
 - 将下载压缩包的 macOS quarantine 元数据传播到解压出的可执行内容。
