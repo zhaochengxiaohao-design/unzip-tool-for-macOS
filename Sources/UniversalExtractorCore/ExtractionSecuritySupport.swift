@@ -453,7 +453,7 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
             throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
         }
 
-        if try cloneRegularFile(from: source, to: destination, sourceStat: initial) {
+        if try cloneRegularFile(fromDescriptor: sourceDescriptor, to: destination, sourceStat: initial) {
             try cancellationToken.check()
             onBytesCopied?(Int64(initial.st_size))
             return
@@ -517,39 +517,61 @@ final class SecureExtractionWorkspace: @unchecked Sendable {
     }
 
     /// Same-volume APFS clones share blocks until either file is written, so a
-    /// multi-gigabyte archive does not have to be copied byte by byte.
-    private func cloneRegularFile(from source: URL, to destination: URL, sourceStat: stat) throws -> Bool {
-        let cloned = source.path.withCString { sourcePath in
-            destination.path.withCString { destinationPath in
-                Darwin.clonefile(sourcePath, destinationPath, UInt32(CLONE_NOFOLLOW))
-            }
+    /// multi-gigabyte archive does not have to be copied byte by byte. The
+    /// source must be the descriptor already checked above; cloning by path
+    /// could observe a file swapped in after that check.
+    private func cloneRegularFile(fromDescriptor sourceDescriptor: Int32, to destination: URL, sourceStat: stat) throws -> Bool {
+        let parentDescriptor = destination.deletingLastPathComponent().path.withCString {
+            Darwin.open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        }
+        guard parentDescriptor >= 0 else {
+            throw ExtractionSecuritySupportError.invalidWorkspace(destination.deletingLastPathComponent().path)
+        }
+        defer { Darwin.close(parentDescriptor) }
+
+        let name = destination.lastPathComponent
+        let cloned = name.withCString { fileName in
+            Darwin.fclonefileat(sourceDescriptor, parentDescriptor, fileName, UInt32(CLONE_NOFOLLOW))
         }
         if cloned != 0 {
             let error = errno
-            if error == EXDEV || error == ENOTSUP || error == EOPNOTSUPP || error == EINVAL || error == ENOSYS {
+            if error == EXDEV || error == ENOTSUP || error == EOPNOTSUPP || error == EINVAL || error == ENOSYS || error == EPERM {
                 return false
             }
-            throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
+            throw ExtractionSecuritySupportError.unsafeSource(name)
         }
 
-        let descriptor = destination.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW) }
+        let descriptor = name.withCString { fileName in
+            Darwin.openat(parentDescriptor, fileName, O_RDONLY | O_NOFOLLOW)
+        }
         guard descriptor >= 0 else {
-            try? fileManager.removeItem(at: destination)
-            throw ExtractionSecuritySupportError.unsafeSource(destination.lastPathComponent)
+            unlinkClone(named: name, in: parentDescriptor)
+            throw ExtractionSecuritySupportError.unsafeSource(name)
         }
         defer { Darwin.close(descriptor) }
         guard Darwin.fchmod(descriptor, 0o600) == 0 else {
-            try? fileManager.removeItem(at: destination)
+            unlinkClone(named: name, in: parentDescriptor)
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
         }
         var clonedStat = stat()
+        var currentSource = stat()
         guard Darwin.fstat(descriptor, &clonedStat) == 0,
+              Darwin.fstat(sourceDescriptor, &currentSource) == 0,
               clonedStat.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              clonedStat.st_size == sourceStat.st_size else {
-            try? fileManager.removeItem(at: destination)
-            throw ExtractionSecuritySupportError.unsafeSource(source.lastPathComponent)
+              clonedStat.st_size == sourceStat.st_size,
+              currentSource.st_size == sourceStat.st_size,
+              currentSource.st_mtimespec.tv_sec == sourceStat.st_mtimespec.tv_sec,
+              currentSource.st_mtimespec.tv_nsec == sourceStat.st_mtimespec.tv_nsec else {
+            unlinkClone(named: name, in: parentDescriptor)
+            throw ExtractionSecuritySupportError.unsafeSource(name)
         }
         return true
+    }
+
+    private func unlinkClone(named name: String, in parentDescriptor: Int32) {
+        _ = name.withCString { fileName in
+            Darwin.unlinkat(parentDescriptor, fileName, 0)
+        }
     }
 
     private func relatedVolumes(for source: URL) throws -> [URL] {

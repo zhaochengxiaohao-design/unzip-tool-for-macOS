@@ -12,7 +12,7 @@
 
 适用于 Apple Silicon、macOS 14 或更高版本。这个 ZIP 已包含完整 App 和内置解压引擎，不需要另外下载运行组件或源码包。
 
-可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`，正确的 SHA-256 应为 `d4444142134e27a25cb8961507a76de4f592cb1343f1fe78f3475d1c15867c1c`。
+可选完整性校验：运行 `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`，正确的 SHA-256 应为 `dcbee401c026da1bec34847f191edac09e443e2859a4bdb9f2cb90ae4713e7b7`。
 
 ## 首次打开：在 macOS 中批准 App
 
