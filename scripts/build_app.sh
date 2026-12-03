@@ -12,8 +12,8 @@ license_sha256="1790374e5352329cedb46ee3808930a88e9ca2f08b82b10fcf5cf605d2c301b1
 app_path="$output_dir/万能解压.app"
 archive_path="$output_dir/万能解压-macOS-arm64.zip"
 source_archive_path="$output_dir/万能解压-源代码.zip"
-release_archive_path="$output_dir/Universal-Extractor-v1.5.0-macOS-arm64.zip"
-release_source_path="$output_dir/Universal-Extractor-v1.5.0-Source.zip"
+release_archive_path="$output_dir/Universal-Extractor-v1.5.1-macOS-arm64.zip"
+release_source_path="$output_dir/Universal-Extractor-v1.5.1-Source.zip"
 checksums_path="$output_dir/SHA256SUMS.txt"
 package_dir=$(mktemp -d /tmp/universal-extractor-package.XXXXXX)
 packaged_app_path="$package_dir/万能解压.app"
@@ -28,9 +28,13 @@ export SWIFTPM_MODULECACHE_OVERRIDE="$module_cache"
 # Swift compiler on different patch releases.  This app targets macOS 14, so a
 # concrete macOS 15.4 SDK is a safe local fallback when it is available.  An
 # explicitly supplied SDKROOT always wins (including in CI).
-if [[ -z "${SDKROOT:-}" && -x /Library/Developer/CommandLineTools/usr/bin/swift \
-      && -d /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk ]]; then
-    export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
+if [[ -z "${SDKROOT:-}" && -x /Library/Developer/CommandLineTools/usr/bin/swift ]]; then
+    if [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk ]]; then
+        export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
+    elif [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk ]]; then
+        # Command Line Tools 27 currently ships SwiftUI without libSwiftUIMacros.
+        export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+    fi
 fi
 
 verify_sha256() {

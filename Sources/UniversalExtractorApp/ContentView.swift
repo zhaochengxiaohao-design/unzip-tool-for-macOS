@@ -445,7 +445,7 @@ private struct AboutView: View {
                 .font(.system(size: 46))
                 .foregroundStyle(Color.accentColor)
             Text("万能解压").font(.title.bold())
-            Text("版本 1.5.0 · Apple Silicon")
+            Text("版本 1.5.1 · Apple Silicon")
                 .foregroundStyle(.secondary)
             Divider()
             Text("本应用使用 7-Zip 26.02 命令行组件。7-Zip 按 GNU LGPL 许可发布，部分代码受 unRAR 许可约束。")

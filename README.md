@@ -8,11 +8,11 @@ A native SwiftUI compression and extraction utility for Apple Silicon Macs. It d
 
 ## Direct Download
 
-[**⬇ Download Universal Extractor v1.5.0 for macOS**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.0/Universal-Extractor-v1.5.0-macOS-arm64.zip)
+[**⬇ Download Universal Extractor v1.5.1 for macOS**](https://github.com/zhaochengxiaohao-design/unzip-tool-for-macOS/releases/download/v1.5.1/Universal-Extractor-v1.5.1-macOS-arm64.zip)
 
 Apple Silicon · macOS 14 or later · one ZIP containing the complete application and bundled extraction engine. No additional runtime or source package is required.
 
-Optional integrity check: run `shasum -a 256 Universal-Extractor-v1.5.0-macOS-arm64.zip`. The expected SHA-256 is `16c88e7d1f5e2739679dc81747ec611a344c1daf39755e372c2882bb4c6ab425`.
+Optional integrity check: run `shasum -a 256 Universal-Extractor-v1.5.1-macOS-arm64.zip`. The expected SHA-256 is `dcbee401c026da1bec34847f191edac09e443e2859a4bdb9f2cb90ae4713e7b7`.
 
 ## First Launch: Allow the App in macOS
 
@@ -61,8 +61,8 @@ Requirements:
 The script runs core and real-engine integration checks, builds an arm64 release, applies an ad-hoc signature, refreshes Finder registration, and creates:
 
 - `outputs/万能解压.app`
-- `outputs/Universal-Extractor-v1.5.0-macOS-arm64.zip`
-- `outputs/Universal-Extractor-v1.5.0-Source.zip`
+- `outputs/Universal-Extractor-v1.5.1-macOS-arm64.zip`
+- `outputs/Universal-Extractor-v1.5.1-Source.zip`
 - `outputs/SHA256SUMS.txt`
 
 The build verifies both the official 7-Zip 26.02 download archive and the extracted `7zz` executable against pinned SHA-256 values. It signs the app and bundled engine ad hoc with Hardened Runtime enabled.
